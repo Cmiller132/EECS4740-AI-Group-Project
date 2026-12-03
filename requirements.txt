@@ -1,0 +1,9 @@
+torch
+torchvision
+ultralytics
+streamlit
+opencv-python
+numpy
+Pillow
+imageio
+imageio-ffmpeg

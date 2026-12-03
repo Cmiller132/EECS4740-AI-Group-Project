@@ -11,13 +11,13 @@ var enabled: bool = true
 
 
 func _ready() -> void:
+	RenderingServer.frame_post_draw.connect(render_data)
 	for path in [image_subpath, label_subpath]:
 		DirAccess.make_dir_recursive_absolute(path)
 
 
 ## generate image and label of current view
 func render_data() -> void:
-	await RenderingServer.frame_post_draw
 	if !enabled:
 		return
 	while FileAccess.file_exists(_generate_image_filename()):

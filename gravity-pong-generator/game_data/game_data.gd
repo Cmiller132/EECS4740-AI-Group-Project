@@ -48,10 +48,6 @@ func _on_tree_ready() -> void:
 	get_tree().root.get_child(0).add_child(IMAGE_EXPORTER)
 
 
-func _process(_delta: float) -> void:
-	IMAGE_EXPORTER.render_data()
-
-
 func _physics_process(delta: float) -> void:
 	try_reset()
 

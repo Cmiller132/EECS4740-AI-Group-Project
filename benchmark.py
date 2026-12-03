@@ -10,8 +10,8 @@ from train import BallNet, pick_device
 
 
 DATASET = Path("dataset")
-CNN_WEIGHTS = Path("ball_cnn.pt")
-YOLO_WEIGHTS = Path("runs/yolo/yolo_run3.pt")
+CNN_WEIGHTS = Path("official_models/ball_cnn.pt")
+YOLO_WEIGHTS = Path("official_models/ball_yolo.pt")
 
 CNN_THRESHOLD = 0.0
 YOLO_THRESHOLD = 0.25

@@ -14,6 +14,26 @@ from train import BallNet, pick_device
 from ball_dataset import IMAGE_SIZE
 
 
+from pathlib import Path
+
+CNN_MODEL_PATH = Path("official_models/ball_cnn.pt")
+YOLO_MODEL_PATH = Path("official_models/ball_yolo.pt")
+
+if not CNN_MODEL_PATH.exists():
+    st.error(
+        "Official CNN model is missing. "
+        "Get official_models/ball_cnn.pt from the project repository."
+    )
+    st.stop()
+
+if not YOLO_MODEL_PATH.exists():
+    st.error(
+        "Official YOLO model is missing. "
+        "Get official_models/ball_yolo.pt from the project repository."
+    )
+    st.stop()
+
+
 # =========================================================
 # PAGE
 # =========================================================
@@ -39,9 +59,9 @@ def load_cnn():
     model = BallNet().to(device)
 
     model.load_state_dict(
-        torch.load(
-            "ball_cnn.pt",
-            map_location=device
+    torch.load(
+        CNN_MODEL_PATH,
+        map_location=device
         )
     )
 
@@ -53,9 +73,7 @@ def load_cnn():
 @st.cache_resource
 def load_yolo():
 
-    model = YOLO(
-        "runs/yolo/yolo_run3.pt"
-    )
+    model = YOLO(str(YOLO_MODEL_PATH))
 
     return model
 

@@ -35,7 +35,7 @@ def load_frames():
     """Return a list of (RGB uint8 image, [visible, x, y] or None), same frames as track.py."""
     if (FOLDER / "labels").is_dir():
         _, val_ids = split_frame_ids(FOLDER)
-        dataset = BallDataset(FOLDER, val_ids, augment="fixed")
+        dataset = BallDataset(FOLDER, val_ids, augment=None)
         items = [dataset[i] for i in range(len(dataset))]
         return [(to_uint8(image), target.tolist()) for image, target in items]
     photos = sorted(p for p in FOLDER.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png"))

@@ -23,7 +23,7 @@ def load_frames():
     """Return a list of (image, [visible, x, y] or None)."""
     if (FOLDER / "labels").is_dir():
         _, val_ids = split_frame_ids(FOLDER)
-        dataset = BallDataset(FOLDER, val_ids, augment="fixed")
+        dataset = BallDataset(FOLDER, val_ids, augment=None)
         items = [dataset[i] for i in range(len(dataset))]
         return [(image, target.tolist()) for image, target in items]
     photos = sorted(p for p in FOLDER.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png"))
@@ -71,7 +71,17 @@ def main():
         median = sorted(errors)[len(errors) // 2] * 1152 / (IMAGE_SIZE[0] * SCALE)
         print(f"Median error on {len(errors)} frames: {median:.1f} simulator pixels")
     print(f"Ball found in {sum(p is not None for p in found)} of {len(frames)} frames")
-    gif[0].save("tracking.gif", save_all=True, append_images=gif[1:], duration=33, loop=0)
+    print(f"Frames being saved to GIF: {len(gif)}")
+
+    gif[0].save(
+        "tracking.gif",
+        save_all=True,
+        append_images=gif[1:],
+        duration=33,
+        loop=0,
+        optimize=False,
+        disposal=2
+    )
 
 
 if __name__ == "__main__":

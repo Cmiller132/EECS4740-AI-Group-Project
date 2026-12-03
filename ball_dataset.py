@@ -60,10 +60,23 @@ class BallDataset(Dataset):
 
 
 def split_frame_ids(dataset_dir, val_fraction=0.2):
-    """Split frames into training and validation, using the last frames for validation."""
-    frame_ids = sorted(int(p.stem) for p in (Path(dataset_dir) / "labels").glob("*.txt"))
-    cut = int(len(frame_ids) * (1 - val_fraction))
-    return frame_ids[:cut], frame_ids[cut:]
+    frame_ids = sorted(
+        int(p.stem)
+        for p in (Path(dataset_dir) / "labels").glob("*.txt")
+    )
+
+    val_every = round(1 / val_fraction)
+
+    train_ids = []
+    val_ids = []
+
+    for i, frame_id in enumerate(frame_ids):
+        if i % val_every == 0:
+            val_ids.append(frame_id)
+        else:
+            train_ids.append(frame_id)
+
+    return train_ids, val_ids
 
 
 def load_photo(path):

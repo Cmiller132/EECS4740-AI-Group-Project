@@ -1,0 +1,10 @@
+__pycache__/
+dataset/
+test-dataset/
+
+*.mp4
+*.gif
+
+ball_cnn.pt
+yolo11n.pt
+runs/yolo/yolo_run*.pt

@@ -77,8 +77,11 @@ def load_photo(path):
     return torch.tensor(np.asarray(img) / 255, dtype=torch.float32).permute(2, 0, 1)
 
 
-def augment(gray, center, radius, rng):
-    """Redraw a frame with a new background, paddle color and ball, then zoom, blur and add noise."""
+def augment(gray, center, radius, rng, return_radius=False):
+    """Redraw a frame with a new background, paddle color and ball, then zoom, blur and add noise.
+
+    With return_radius=True, also returns the new ball radius (YOLO needs the box size).
+    """
     width, height = IMAGE_SIZE
     x, y = center
 
@@ -116,6 +119,8 @@ def augment(gray, center, radius, rng):
     image = image.filter(ImageFilter.GaussianBlur(rng.uniform(0, 1.5)))
     image = np.asarray(image) / 255 * rng.uniform(0.6, 1.3)
     image = image + rng.normal(0, rng.uniform(0, 0.05), image.shape)
+    if return_radius:
+        return np.clip(image, 0, 1), (x, y), radius * zoom
     return np.clip(image, 0, 1), (x, y)
 
 

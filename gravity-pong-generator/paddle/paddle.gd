@@ -1,11 +1,19 @@
 extends AnimatableBody2D
 
 
+var START_POS
 var ai: PaddleAi
 
 
 # Called when the node enters the scene tree for the first time.
 func _ready() -> void:
+	START_POS = position
+	GameData.reset.connect(reset)
+	reset()
+
+
+func reset() -> void:
+	position = START_POS
 	ai = PaddleAi.new(
 		position,                                 # base_pos
 		GameData.generate_max_speed(),            # max_speed

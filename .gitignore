@@ -8,3 +8,4 @@ test-dataset/
 ball_cnn.pt
 yolo11n.pt
 runs/yolo/yolo_run*.pt
+official_models/*.pt

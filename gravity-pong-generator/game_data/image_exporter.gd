@@ -7,6 +7,7 @@ var image_subpath: String = dataset_path + "images/"
 var label_subpath: String = dataset_path + "labels/"
 
 var next_id: int = 0
+var enabled: bool = true
 
 
 func _ready() -> void:
@@ -17,6 +18,8 @@ func _ready() -> void:
 ## generate image and label of current view
 func render_data() -> void:
 	await RenderingServer.frame_post_draw
+	if !enabled:
+		return
 	while FileAccess.file_exists(_generate_image_filename()):
 		next_id += 1
 

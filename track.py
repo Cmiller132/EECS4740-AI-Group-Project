@@ -26,7 +26,9 @@ def load_frames():
         dataset = BallDataset(FOLDER, val_ids, augment="fixed")
         items = [dataset[i] for i in range(len(dataset))]
         return [(image, target.tolist()) for image, target in items]
-    photos = sorted(p for p in FOLDER.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png"))
+    photos = sorted(
+            (p for p in FOLDER.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png")),
+            key=lambda p: int(p.stem))
     return [(load_photo(p), None) for p in photos]
 
 

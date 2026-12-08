@@ -11,6 +11,7 @@ from torch.utils.data import Dataset
 IMAGE_SIZE = (288, 162)  # 1/4 Godot window size for early training
 BALL_COLORS = [(245, 245, 235), (255, 130, 30)]  # white and orange ping-pong balls(will make tennis balls later)
 MAX_STEP = 0.1  # if the ball jumps more than this fraction of the picture in one frame, the sim reset
+CLEAN_FRACTION = 0.2  # share of "random" training items left as plain sim frames, like the demo sees
 
 
 class BallDataset(Dataset):
@@ -51,8 +52,15 @@ class BallDataset(Dataset):
 
     def __getitem__(self, index):
         # Fixed scenes keep the same look for 30 frames so tracking stays smooth. All frames in
-        # one item share a seed, so they get the same look and only the ball moves between them
-        seed = index // 30 if self.augment == "fixed" else np.random.SeedSequence().entropy
+        # one item share a seed, so they get the same look and only the ball moves between them.
+        # Some random items stay plain (seed None): without them the velocity learned on
+        # augmented frames came out ~1.5x too big on plain sim frames
+        if self.augment == "fixed":
+            seed = index // 30
+        elif self.augment == "random" and np.random.random() >= CLEAN_FRACTION:
+            seed = np.random.SeedSequence().entropy
+        else:
+            seed = None
         if self.frames == 1:
             image, target = self.render(index, seed)
             return image, torch.tensor(target, dtype=torch.float32)
@@ -66,11 +74,14 @@ class BallDataset(Dataset):
         return torch.cat(pictures), torch.tensor(target, dtype=torch.float32)
 
     def render(self, index, seed):
-        """One frame as a 3xHxW tensor, plus [visible, x, y] for the ball in it."""
+        """One frame as a 3xHxW tensor, plus [visible, x, y] for the ball in it.
+
+        seed None means no augmentation.
+        """
         visible, x, y = self.targets[index]
 
         # No augmentation: just copy the gray image into 3 color channels
-        if self.augment is None:
+        if seed is None:
             image = np.repeat(self.images[index][..., None], 3, axis=2) / 255
         else:
             rng = np.random.default_rng(seed)

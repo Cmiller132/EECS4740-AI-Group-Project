@@ -33,13 +33,14 @@ class_id center_x center_y width height
 
 ## Data Augmentation
 
-We plan to test:
+Applied on the fly during CNN training (`augment()` in `ball_dataset.py`):
 
-- Different ball speeds
-- Motion blur
-- Lighting changes
-- Background variations
-- Image noise
+- Random backgrounds, paddle and ball colors, ball size and zoom
+- Blur, brightness changes, uneven lighting and color cast
+- Video compression (JPEG) artifacts
+- Round magnet-like distractors and a highlight on the ball
+- Camera noise that changes every frame
+- About 20% of frames left plain
 
 ## Dataset Validation
 
@@ -49,7 +50,8 @@ Before training:
 2. Validate bounding-box coordinates.
 3. Identify missing or invalid annotations.
 4. Separate training, validation, and test data
-   by rally to avoid data leakage.
+   by rally to avoid data leakage. The training code
+   holds out blocks of 900 consecutive frames.
 
 ## Future Work
 

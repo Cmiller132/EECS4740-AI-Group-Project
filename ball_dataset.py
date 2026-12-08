@@ -59,23 +59,21 @@ class BallDataset(Dataset):
         return image, torch.tensor([float(visible), x, y], dtype=torch.float32)
 
 
-def split_frame_ids(dataset_dir, val_fraction=0.2):
-    frame_ids = sorted(
-        int(p.stem)
-        for p in (Path(dataset_dir) / "labels").glob("*.txt")
-    )
+def split_frame_ids(dataset_dir, val_fraction=0.2, block_size=900):
+    """Split frames into training and validation, holding out the last frames of each block.
 
-    val_every = round(1 / val_fraction)
-
-    train_ids = []
-    val_ids = []
-
-    for i, frame_id in enumerate(frame_ids):
-        if i % val_every == 0:
-            val_ids.append(frame_id)
-        else:
-            train_ids.append(frame_id)
-
+    Neighboring frames are almost identical, so taking every Nth frame for validation would
+    leak training frames into it. Instead the frames are cut into blocks of block_size
+    (about 30 seconds at 30 fps) and the last val_fraction of each block is held out, so
+    validation still covers the whole run.
+    """
+    frame_ids = sorted(int(p.stem) for p in (Path(dataset_dir) / "labels").glob("*.txt"))
+    train_ids, val_ids = [], []
+    for start in range(0, len(frame_ids), block_size):
+        block = frame_ids[start:start + block_size]
+        cut = int(len(block) * (1 - val_fraction))
+        train_ids += block[:cut]
+        val_ids += block[cut:]
     return train_ids, val_ids
 
 

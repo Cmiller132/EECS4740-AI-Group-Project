@@ -2,6 +2,7 @@ extends Node
 
 
 const STOP_TIME: float = 30
+const STALL_TIME: float = 1
 
 var BALL: RigidBody2D
 var NET: StaticBody2D
@@ -53,11 +54,16 @@ func _physics_process(delta: float) -> void:
 
 
 func try_reset() -> void:
+	print(STOP_TIMER.time_left)
 	if !get_tree().root.is_node_ready():
 		return
-	if is_ball_on_screen() \
-			&& floor_bounces <= 3 \
-			|| STOP_TIMER.time_left <= 0:
+	if (!is_ball_on_screen() \
+		|| floor_bounces >= 3) \
+		&& STOP_TIMER.time_left > STALL_TIME:
+			STOP_TIMER.stop()
+			STOP_TIMER.wait_time = STALL_TIME
+			STOP_TIMER.start()
+	if !STOP_TIMER.is_stopped():
 		return
 	print("reset: { on_screen: " + str(is_ball_on_screen()) + ", bounces: " + str(floor_bounces) + " }")
 	reset.emit()
@@ -93,5 +99,6 @@ func _on_reset() -> void:
 	STOP_TIMER.wait_time = STOP_TIME
 	STOP_TIMER.start()
 
-func _on_ball_body_entered(_body: Node) -> void:
-	floor_bounces += 1
+func _on_ball_body_entered(body: Node) -> void:
+	if body == GROUND:
+		floor_bounces += 1

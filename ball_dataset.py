@@ -1,6 +1,8 @@
 """Loads Godot frames and labels, optionally with random backgrounds, balls and noise."""
 
 import json
+import os
+import random
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +12,8 @@ from torch.utils.data import Dataset
 
 IMAGE_SIZE = (288, 162)  # 1/4 Godot window size for early training
 BALL_COLORS = [(245, 245, 235), (255, 130, 30)]  # white and orange ping-pong balls(will make tennis balls later)
+BACKGROUNDS_PATH = "background_images/"
+background_images = None
 
 
 class BallDataset(Dataset):
@@ -77,6 +81,23 @@ def load_photo(path):
     return torch.tensor(np.asarray(img) / 255, dtype=torch.float32).permute(2, 0, 1)
 
 
+def __get_random_background(rng) -> Image:
+    global background_images
+    if background_images is None:
+        background_images = os.listdir(BACKGROUNDS_PATH)
+    image_index = int(rng.random()*len(background_images))
+    ret_raw = Image.open(BACKGROUNDS_PATH + background_images[image_index])
+    ret = ret_raw.copy()
+    ret = ret.thumbnail(IMAGE_SIZE, Image.Resampling.LANCZOS)
+    return Image.open(BACKGROUNDS_PATH + background_images[image_index])
+
+
+def __fit_image_size() -> Image:
+    images: list[str] = os.listdir(BACKGROUNDS_PATH)
+    image_index = random.randrange(len(images))
+    return Image.open(BACKGROUNDS_PATH + images[image_index])
+
+
 def augment(gray, center, radius, rng, return_radius=False):
     """Redraw a frame with a new background, paddle color and ball, then zoom, blur and add noise.
 
@@ -87,7 +108,8 @@ def augment(gray, center, radius, rng, return_radius=False):
 
     # Background: usually an off-white whiteboard, sometimes a random color
     whiteboard = rng.random() < 0.7
-    image = Image.new("RGB", IMAGE_SIZE, random_color(rng, 215) if whiteboard else random_color(rng))
+    #image = Image.new("RGB", IMAGE_SIZE, random_color(rng, 215) if whiteboard else random_color(rng))
+    image = __get_random_background(rng)
     draw = ImageDraw.Draw(image)
 
     # A few random lines(should imitate marker scribbles I guess)

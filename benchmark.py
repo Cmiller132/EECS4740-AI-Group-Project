@@ -6,7 +6,7 @@ import torch
 from ultralytics import YOLO
 
 from ball_dataset import BallDataset, IMAGE_SIZE, split_frame_ids
-from train import BallNet, pick_device
+from train import FRAMES, BallNet, pick_device
 
 
 DATASET = Path("dataset")
@@ -35,10 +35,13 @@ def to_uint8(image):
     ).round().astype(np.uint8)
 
 
-def load_validation_data():
+def load_validation_data(frames=1):
     """
     Load the exact same held-out validation frames
     for both CNN and YOLO.
+
+    The CNN also sees the frames before each one
+    (frames=FRAMES), YOLO only the frame itself.
     """
 
     _, val_ids = split_frame_ids(DATASET)
@@ -46,7 +49,8 @@ def load_validation_data():
     dataset = BallDataset(
         DATASET,
         val_ids,
-        augment=None
+        augment=None,
+        frames=frames
     )
 
     print(f"Validation frames: {len(dataset)}")
@@ -481,7 +485,7 @@ def main():
     dataset = load_validation_data()
 
     cnn_results = evaluate_cnn(
-        dataset
+        load_validation_data(frames=FRAMES)
     )
 
     yolo_results = evaluate_yolo(

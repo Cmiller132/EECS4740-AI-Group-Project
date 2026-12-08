@@ -54,7 +54,6 @@ func _physics_process(delta: float) -> void:
 
 
 func try_reset() -> void:
-	print(STOP_TIMER.time_left)
 	if !get_tree().root.is_node_ready():
 		return
 	if (!is_ball_on_screen() \
@@ -75,7 +74,6 @@ func get_ball_position() -> Vector2:
 
 func is_ball_on_screen() -> bool:
 	var bb: Rect2 = BALL.get_bounding_box()
-	print(bb)
 	return get_viewport().get_visible_rect().encloses(bb)
 
 

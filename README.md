@@ -8,8 +8,8 @@ Ball tracking for a simulated table tennis game. Godot makes labeled frames, the
 - `validate_dataset.py` - checks every image has a valid label
 - `visualize_labels.py` - draws the label boxes on images so we can eyeball them
 - `ball_dataset.py` - loads frames for PyTorch and adds random backgrounds, ball colors/sizes, zoom, blur and noise
-- `train.py` - trains the CNN and saves `ball_cnn.pt`
-- `track.py` - runs the CNN on held-out frames (or a folder of photos) and saves `tracking.gif`
+- `train.py` - trains the CNN and saves `ball_cnn.pt`. The CNN sees the last 3 frames and predicts the ball's position and velocity; its predicted path is that velocity plus gravity (measured from the training labels)
+- `track.py` - runs the CNN on held-out frames (or a folder of photos) and saves `tracking.gif` with the predicted path drawn in blue
 - `train_yolo.py` - trains the YOLO baseline the same way `train.py` trains the CNN and saves each run as `runs/yolo/yolo_runN.pt`
 - `track_yolo.py` - runs the newest YOLO model on the same held-out frames (or photos) and saves `tracking_yolo.gif`
 - `benchmark.py` - compares CNN and YOLO accuracy, position error, latency, FPS, false positives, and missed balls
@@ -154,4 +154,5 @@ Everyone can help across areas.
 - [x] Streamlit comparison demo
 - [ ] Test on real whiteboard photos/video
 - [ ] Compare accuracy and FPS on edge hardware
-- [ ] Track the ball across frames (trajectory, bounces)
+- [x] Predict the ball's trajectory (velocity + gravity)
+- [ ] Predict bounces off the ground and paddles

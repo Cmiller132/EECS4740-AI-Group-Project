@@ -50,6 +50,9 @@ class BallNet(nn.Module):
         self.features = nn.Sequential(conv(3 * frames, 16, 2), conv(16, 32, 2), conv(32, 32, 1),
                                       conv(32, 64, 2), conv(64, 64, 1))
         self.score = nn.Conv2d(64, 1, 1)
+        self.offset = nn.Conv2d(64, 2, 1)  # where in its grid cell the ball is (starts at the center)
+        nn.init.zeros_(self.offset.weight)
+        nn.init.zeros_(self.offset.bias)
         self.velocity = nn.Linear(64, 2)
         # Downward speed-up per frame, measured from the training labels and saved with the model
         self.register_buffer("gravity", torch.tensor(0.0))
@@ -72,8 +75,9 @@ class BallNet(nn.Module):
 
         # Ball center is the average spot weighted by score, the top score says if it's visible
         weights = scores.softmax(dim=1)
-        x = (weights * grid_x.flatten()).sum(dim=1)
-        y = (weights * grid_y.flatten()).sum(dim=1)
+        offsets = self.offset(features).flatten(2)  # in cells, so the position isn't stuck on the grid
+        x = (weights * (grid_x.flatten() + offsets[:, 0] / width)).sum(dim=1)
+        y = (weights * (grid_y.flatten() + offsets[:, 1] / height)).sum(dim=1)
 
         # Velocity is read from the features around the ball, picked with the same weights
         at_ball = (features.flatten(2) * weights[:, None]).sum(dim=2)

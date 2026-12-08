@@ -1,5 +1,6 @@
 """Loads Godot frames and labels, optionally with random backgrounds, balls and noise."""
 
+import io
 import json
 from pathlib import Path
 
@@ -86,8 +87,10 @@ class BallDataset(Dataset):
         else:
             rng = np.random.default_rng(seed)
             width, height = IMAGE_SIZE
+            # Camera noise changes every frame even when the scene doesn't
+            frame_rng = np.random.default_rng([seed, index]) if self.frames > 1 else None
             image, (x, y) = augment(self.images[index], (x * width, y * height),
-                                    self.radii[index], rng)
+                                    self.radii[index], rng, frame_rng=frame_rng)
             # The ball counts as visible if its center is still in the picture after zooming
             visible = 0 <= x < width and 0 <= y < height
             x, y = x / width, y / height
@@ -161,10 +164,11 @@ def load_photo(path):
     return torch.tensor(np.asarray(img) / 255, dtype=torch.float32).permute(2, 0, 1)
 
 
-def augment(gray, center, radius, rng, return_radius=False):
+def augment(gray, center, radius, rng, return_radius=False, frame_rng=None):
     """Redraw a frame with a new background, paddle color and ball, then zoom, blur and add noise.
 
     With return_radius=True, also returns the new ball radius (YOLO needs the box size).
+    frame_rng, if given, makes the camera noise differ from frame to frame.
     """
     width, height = IMAGE_SIZE
     x, y = center
@@ -186,11 +190,23 @@ def augment(gray, center, radius, rng, return_radius=False):
     if rng.random() < 0.6:
         image.paste(random_color(rng), mask=Image.fromarray(objects))
 
-    # Draw a new ball at the same spot with a random color and size
+    # Draw a new ball at the same spot with a random color and size (color first, so distractors avoid it)
     color = BALL_COLORS[rng.integers(2)] if rng.random() < 0.6 else random_color(rng)
+
+    # Round distractors like whiteboard magnets, never in the ball's or a ping-pong ball's color
+    for _ in range(rng.integers(1, 4) if rng.random() < 0.3 else 0):
+        cx, cy, r = *(rng.uniform(0, 1, 2) * IMAGE_SIZE), rng.uniform(3, 12)
+        fill = random_color(rng)
+        if min(np.abs(np.subtract(fill, ball)).sum() for ball in [color, *BALL_COLORS]) < 150:
+            fill = tuple(255 - c for c in fill)  # too ball-like, so flip it
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=fill)
+
     radius *= rng.uniform(0.5, 2)
     edge = tuple(int(c * 0.7) for c in color)
     draw.ellipse([x - radius, y - radius, x + radius, y + radius], fill=color, outline=edge)
+    if rng.random() < 0.5:  # a highlight, so the ball looks round instead of flat
+        shine = tuple(min(255, c + 70) for c in color)
+        draw.ellipse([x - radius * 0.6, y - radius * 0.6, x - radius * 0.1, y - radius * 0.1], fill=shine)
 
     # Random zoom and shift, moving the ball's position along with the picture
     zoom = rng.uniform(1, 1.4)
@@ -202,7 +218,16 @@ def augment(gray, center, radius, rng, return_radius=False):
     # Blur, brightness change and noise to look more like a real camera(not sure how real it really is but)
     image = image.filter(ImageFilter.GaussianBlur(rng.uniform(0, 1.5)))
     image = np.asarray(image) / 255 * rng.uniform(0.6, 1.3)
-    image = image + rng.normal(0, rng.uniform(0, 0.05), image.shape)
+    # Uneven lighting across the board, and a color cast from the camera's white balance
+    angle, strength = rng.uniform(0, 2 * np.pi), rng.uniform(0, 0.6)
+    ramp = 1 + strength * ((xs / width - 0.5) * np.cos(angle) + (ys / height - 0.5) * np.sin(angle))
+    image = image * ramp[..., None] * rng.uniform(0.85, 1.15, 3)
+    noise = rng.uniform(0, 0.05)
+    image = np.clip(image + (frame_rng or rng).normal(0, noise, image.shape), 0, 1)
+    if rng.random() < 0.5:  # video compression artifacts
+        buffer = io.BytesIO()
+        Image.fromarray((image * 255).astype(np.uint8)).save(buffer, "JPEG", quality=int(rng.integers(15, 90)))
+        image = np.asarray(Image.open(buffer)) / 255
     if return_radius:
         return np.clip(image, 0, 1), (x, y), radius * zoom
     return np.clip(image, 0, 1), (x, y)

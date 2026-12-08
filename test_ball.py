@@ -50,9 +50,20 @@ def test_stacked_frames(dataset_dir, augment):
     stacked = BallDataset(dataset_dir, range(5), augment, frames=3)
     image, target = stacked[3]
     assert image.shape == (9, 162, 288) and target.shape == (6,)
-    if augment != "random":  # random looks differ every time
+    if augment is None:
         assert torch.equal(image[-3:], single[3][0])
+    if augment != "random":  # random looks differ every time
         assert torch.equal(target[:3], single[3][1])
+
+
+def test_noise_changes_between_frames(dataset_dir):
+    """Same scene in every frame of a stack, but the camera noise is new each frame."""
+    for i in range(5):  # make the ball stand still, so only noise can differ
+        (dataset_dir / "labels" / f"{i}.txt").write_text((dataset_dir / "labels" / "0.txt").read_text())
+        (dataset_dir / "images" / f"{i}.png").write_bytes((dataset_dir / "images" / "0.png").read_bytes())
+    image, _ = BallDataset(dataset_dir, range(5), "fixed", frames=3)[2]
+    difference = (image[3:6] - image[6:9]).abs()
+    assert 0 < difference.mean() < 0.1
 
 
 def test_velocity_targets(dataset_dir):

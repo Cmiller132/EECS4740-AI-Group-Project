@@ -10,7 +10,7 @@ import imageio_ffmpeg
 from PIL import Image
 from ultralytics import YOLO
 
-from train import BallNet, pick_device
+from train import FRAMES, BallNet, pick_device, predict_trajectory
 from ball_dataset import IMAGE_SIZE
 
 
@@ -389,6 +389,9 @@ if uploaded_video is not None:
         cnn_trail = []
         yolo_trail = []
 
+        # The CNN sees the last FRAMES frames, oldest first
+        cnn_history = []
+
 
         progress = st.progress(0)
         status = st.empty()
@@ -420,9 +423,17 @@ if uploaded_video is not None:
             # CNN
             # =================================================
 
-            tensor = prepare_cnn_frame(
-                game_frame
+            cnn_history.append(
+                prepare_cnn_frame(game_frame)
             )
+
+            # Repeat the first frame until there are enough
+            cnn_history = (
+                [cnn_history[0]] * FRAMES
+                + cnn_history
+            )[-FRAMES:]
+
+            tensor = torch.cat(cnn_history)
 
 
             start = time.perf_counter()
@@ -536,6 +547,23 @@ if uploaded_video is not None:
                             2
                         )
 
+
+                # Predicted path for the next 15 frames
+                path = [
+                    (int(px * crop_w), int(py * crop_h))
+                    for px, py in predict_trajectory(
+                        cnn_output,
+                        cnn_model.gravity.item()
+                    )
+                ]
+
+                cv2.polylines(
+                    cnn_frame,
+                    [np.array([(pixel_x, pixel_y)] + path, dtype=np.int32)],
+                    False,
+                    (255, 128, 0),
+                    2
+                )
 
                 cv2.circle(
                     cnn_frame,

@@ -10,17 +10,27 @@ from torch.utils.data import Dataset
 
 IMAGE_SIZE = (288, 162)  # 1/4 Godot window size for early training
 BALL_COLORS = [(245, 245, 235), (255, 130, 30)]  # white and orange ping-pong balls(will make tennis balls later)
+MAX_STEP = 0.1  # if the ball jumps more than this fraction of the picture in one frame, the sim reset
 
 
 class BallDataset(Dataset):
-    """Items are (3xHxW image in [0, 1], [visible, x, y]) with x and y in [0, 1].
+    """Items are (image in [0, 1], target) with ball positions as fractions of the picture (0 to 1).
+
+    frames=1: image is 3xHxW and target is [visible, x, y].
+    frames>1: image stacks the last `frames` pictures, oldest first, so it is (3*frames)xHxW, and
+    target is [visible, x, y, vx, vy, velocity_known]. vx, vy is how far the ball moved since the
+    previous frame. velocity_known is 0 when that can't be measured (no previous frame, ball off
+    screen, or the sim just reset).
 
     augment options: None, "random" for training, "fixed" for validation sets.
     """
 
-    def __init__(self, dataset_dir, frame_ids, augment=None):
+    def __init__(self, dataset_dir, frame_ids, augment=None, frames=1):
         dataset_dir = Path(dataset_dir)
         self.augment = augment
+        self.frames = frames
+        self.frame_ids = list(frame_ids)
+        self.index_of = {frame_id: i for i, frame_id in enumerate(self.frame_ids)}
         self.images, self.targets, self.radii = [], [], []
 
         # Load every frame as a small grayscale image along with its label
@@ -40,23 +50,75 @@ class BallDataset(Dataset):
         return len(self.images)
 
     def __getitem__(self, index):
+        # Fixed scenes keep the same look for 30 frames so tracking stays smooth. All frames in
+        # one item share a seed, so they get the same look and only the ball moves between them
+        seed = index // 30 if self.augment == "fixed" else np.random.SeedSequence().entropy
+        if self.frames == 1:
+            image, target = self.render(index, seed)
+            return image, torch.tensor(target, dtype=torch.float32)
+
+        history = self.history(index)
+        pictures, targets = zip(*(self.render(i, seed) for i in history))
+        visible, x, y = targets[-1]
+        _, previous_x, previous_y = targets[-2]
+        known = visible and history[-2] != index and self.velocity_known(history[-2], index)
+        target = [visible, x, y, x - previous_x, y - previous_y, float(known)]
+        return torch.cat(pictures), torch.tensor(target, dtype=torch.float32)
+
+    def render(self, index, seed):
+        """One frame as a 3xHxW tensor, plus [visible, x, y] for the ball in it."""
         visible, x, y = self.targets[index]
 
         # No augmentation: just copy the gray image into 3 color channels
         if self.augment is None:
             image = np.repeat(self.images[index][..., None], 3, axis=2) / 255
         else:
-            # Fixed scenes keep the same look for 30 frames so tracking stays smooth
-            rng = np.random.default_rng(index // 30 if self.augment == "fixed" else None)
+            rng = np.random.default_rng(seed)
             width, height = IMAGE_SIZE
             image, (x, y) = augment(self.images[index], (x * width, y * height),
                                     self.radii[index], rng)
             # The ball counts as visible if its center is still in the picture after zooming
-            visible =0 <= x < width and 0 <= y < height
+            visible = 0 <= x < width and 0 <= y < height
             x, y = x / width, y / height
 
         image = torch.tensor(image, dtype=torch.float32).permute(2, 0, 1)
-        return image, torch.tensor([float(visible), x, y], dtype=torch.float32)
+        return image, [float(visible), x, y]
+
+    def history(self, index):
+        """Indices of the last `frames` frames ending at index, oldest first.
+
+        If earlier frames aren't in this set (start of the recording or of a validation block),
+        the oldest one found is repeated.
+        """
+        indices, frame_id = [index], self.frame_ids[index]
+        while len(indices) < self.frames and frame_id - 1 in self.index_of:
+            frame_id -= 1
+            indices.insert(0, self.index_of[frame_id])
+        return [indices[0]] * (self.frames - len(indices)) + indices
+
+    def velocity_known(self, previous, current):
+        """True if the ball's move between two frames is a real move: on screen in both, no reset."""
+        (seen_before, x0, y0), (seen_now, x1, y1) = self.targets[previous], self.targets[current]
+        return bool(seen_before and seen_now and np.hypot(x1 - x0, y1 - y0) < MAX_STEP)
+
+
+def estimate_gravity(dataset):
+    """How much the ball speeds up downward each frame, as a fraction of the picture height.
+
+    Measured from the labels rather than hard-coded, because the frame rate depends on the
+    generator version (the speed-up per frame is gravity / fps^2).
+    """
+    speedups = []
+    for i, frame_id in enumerate(dataset.frame_ids):
+        before, previous = dataset.index_of.get(frame_id - 2), dataset.index_of.get(frame_id - 1)
+        if before is None or previous is None:
+            continue
+        if dataset.velocity_known(before, previous) and dataset.velocity_known(previous, i):
+            ys = [dataset.targets[j][2] for j in (before, previous, i)]
+            speedups.append(ys[2] - 2 * ys[1] + ys[0])
+    # Frames where the ball rests on the ground (no speed-up) aren't falling, so leave them out
+    speedups = [s for s in speedups if s != 0]
+    return float(np.median(speedups)) if speedups else 0.0
 
 
 def split_frame_ids(dataset_dir, val_fraction=0.2, block_size=900):

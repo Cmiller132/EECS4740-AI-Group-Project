@@ -55,6 +55,10 @@ class BallNet(nn.Module):
         self.register_buffer("gravity", torch.tensor(0.0))
 
     def forward(self, images):
+        # Feed the newest frame plus the change between frames, so motion is explicit
+        frames = images.unflatten(1, (-1, 3))
+        images = torch.cat([frames[:, -1:], frames[:, 1:] - frames[:, :-1]], dim=1).flatten(1, 2)
+
         # Score every spot in the image for how likely the ball is there
         features = self.features(images)
         scores = self.score(features)
@@ -135,6 +139,7 @@ def main():
     model.gravity.fill_(estimate_gravity(train_set))
     print(f"Gravity: {model.gravity.item() * SIM_SIZE[1]:.2f} sim pixels per frame^2")
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, EPOCHS)  # settle at the end
 
     # Train, and log validation at each epoch
     for epoch in range(1, EPOCHS + 1):
@@ -144,6 +149,7 @@ def main():
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
+        schedule.step()
 
         accuracy, error, velocity_error = evaluate(model, val_set, device)
         print(f"epoch {epoch:2d}  val visibility acc {accuracy:.1%}  median error {error:.1f}px"
